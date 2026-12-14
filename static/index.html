@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AiDraw — Распознавание рукописных чисел</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: #eef2ff;
+      --ok: #059669;
+      --err: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+    .page {
+      max-width: 1060px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+    h1 { font-size: 1.2rem; font-weight: 700; }
+    .subtitle { font-size: 0.84rem; color: var(--muted); }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #ecfdf5;
+      color: var(--ok);
+      border: 1px solid #a7f3d0;
+    }
+    .pill.err {
+      background: #fef2f2;
+      color: var(--err);
+      border-color: #fecaca;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .canvas-wrap {
+      position: relative;
+      border: 2px dashed #cbd5e1;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 230px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .canvas-guide {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 42px;
+      border-bottom: 1px dashed #e2e8f0;
+      pointer-events: none;
+    }
+    .tools {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .brush {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .btns { display: flex; gap: 8px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+    .btn-ghost {
+      background: #f8fafc;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: #e2e8f0; }
+
+    /* Блок ответа */
+    .result-panel {
+      margin-top: 16px;
+      background: var(--accent-soft);
+      border: 1px solid #c7d2fe;
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .res-label { font-size: 0.82rem; color: var(--muted); }
+    .res-number {
+      font-size: 2.4rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1.1;
+    }
+    .conf-box {
+      min-width: 170px;
+      flex: 1;
+      max-width: 240px;
+    }
+    .conf-bar-bg {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .conf-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.25s ease;
+    }
+
+    /* Дообучение */
+    .feedback-row {
+      margin-top: 14px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .feedback-row input {
+      width: 150px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .feedback-row input:focus { border-color: var(--accent); }
+    .fb-status { font-size: 0.82rem; color: var(--ok); }
+
+    /* История справа */
+    .history {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 455px;
+      overflow-y: auto;
+    }
+    .history-empty {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+      padding: 36px 12px;
+    }
+    .hist-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #f8fafc;
+    }
+    .hist-item img {
+      height: 42px;
+      max-width: 130px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .hist-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text);
+      text-align: right;
+    }
+    .hist-conf {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div class="brand">
+        <div class="logo">AI</div>
+        <div>
+          <h1>AiDraw — Распознавание рукописных чисел</h1>
+        </div>
+      </div>
+      <div id="statusBadge" class="pill">Проверка модели...</div>
+    </header>
+
+    <div class="grid">
+      <!-- Левая карточка: холст и результат -->
+      <div class="card">
+        <div class="canvas-wrap">
+          <canvas id="canvas" width="900" height="260"></canvas>
+          <div class="canvas-guide"></div>
+        </div>
+
+        <div class="tools">
+          <label class="brush">
+            Кисть:
+            <input id="brushSize" type="range" min="16" max="34" value="22" />
+          </label>
+          <div class="btns">
+            <button id="clearBtn" class="btn-ghost" type="button">Очистить</button>
+            <button id="predictBtn" class="btn-primary" type="button">Распознать число</button>
+          </div>
+        </div>
+
+        <div class="result-panel">
+          <div>
+            <div class="res-label">Ответ нейросети:</div>
+            <div id="resNumber" class="res-number">—</div>
+          </div>
+          <div class="conf-box">
+            <div class="res-label">Уверенность: <strong id="confText">0%</strong></div>
+            <div class="conf-bar-bg"><div id="confBar" class="conf-bar"></div></div>
+          </div>
+        </div>
+
+        <div class="feedback-row">
+          <input id="correctInput" type="text" inputmode="numeric" maxlength="12" placeholder="Верное число..." />
+          <button id="saveFbBtn" class="btn-ghost" type="button">Сохранить для дообучения</button>
+          <span id="fbStatus" class="fb-status"></span>
+        </div>
+      </div>
+
+      <!-- Правая карточка: история распознаваний -->
+      <div class="card">
+        <div class="card-title">
+          <span>История распознаваний</span>
+          <button id="clearHistBtn" class="btn-ghost" style="padding: 5px 10px; font-size: 0.78rem;" type="button">Очистить</button>
+        </div>
+        <div id="history" class="history">
+          <div class="history-empty">Пока нет рисунков. Нарисуйте число слева и нажмите «Распознать число».</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const brushSize = document.getElementById("brushSize");
+    const predictBtn = document.getElementById("predictBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const resNumber = document.getElementById("resNumber");
+    const confText = document.getElementById("confText");
+    const confBar = document.getElementById("confBar");
+    const correctInput = document.getElementById("correctInput");
+    const saveFbBtn = document.getElementById("saveFbBtn");
+    const fbStatus = document.getElementById("fbStatus");
+    const statusBadge = document.getElementById("statusBadge");
+    const historyEl = document.getElementById("history");
+
+    let drawing = false;
+    let hasInk = false;
+    let lastBlob = null;
+
+    function resetCanvas() {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = Number(brushSize.value);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      hasInk = false;
+    }
+    resetCanvas();
+
+    brushSize.addEventListener("input", () => {
+      ctx.lineWidth = Number(brushSize.value);
+    });
+
+    function getPt(e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - r.left) * canvas.width / r.width,
+        y: (e.clientY - r.top) * canvas.height / r.height
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      drawing = true;
+      hasInk = true;
+      canvas.setPointerCapture(e.pointerId);
+      const p = getPt(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + 0.1, p.y + 0.1);
+      ctx.stroke();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drawing) return;
+      const p = getPt(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) =>
+      canvas.addEventListener(ev, () => { drawing = false; })
+    );
+
+    clearBtn.addEventListener("click", () => {
+      resetCanvas();
+      lastBlob = null;
+      fbStatus.textContent = "";
+    });
+
+    async function checkStatus() {
+      try {
+        const res = await fetch("/status");
+        const data = await res.json();
+        if (data.ready) {
+          statusBadge.textContent = `Модель готова · примеров: ${data.feedback_count || 0}`;
+          statusBadge.classList.remove("err");
+        } else {
+          statusBadge.textContent = "Модель не обучена";
+          statusBadge.classList.add("err");
+        }
+      } catch {
+        statusBadge.textContent = "Сервер не запущен";
+        statusBadge.classList.add("err");
+      }
+    }
+
+    function pushHistory(dataUrl, text, conf) {
+      const empty = historyEl.querySelector(".history-empty");
+      if (empty) empty.remove();
+
+      const item = document.createElement("div");
+      item.className = "hist-item";
+      item.innerHTML = `
+        <img src="${dataUrl}" alt="Число" />
+        <div>
+          <div class="hist-val">${text}</div>
+          <div class="hist-conf">уверенность ${conf}%</div>
+        </div>
+      `;
+      historyEl.prepend(item);
+    }
+
+    predictBtn.addEventListener("click", async () => {
+      if (!hasInk) {
+        resNumber.textContent = "!";
+        fbStatus.textContent = "Сначала нарисуйте число на холсте.";
+        return;
+      }
+
+      predictBtn.disabled = true;
+      fbStatus.textContent = "";
+      resNumber.textContent = "...";
+
+      try {
+        const dataUrl = canvas.toDataURL("image/png");
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        lastBlob = blob;
+
+        const form = new FormData();
+        form.append("image", blob, "drawing.png");
+
+        const res = await fetch("/predict", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Ошибка распознавания");
+
+        resNumber.textContent = data.text;
+        correctInput.value = data.text;
+        confText.textContent = `${data.confidence}%`;
+        confBar.style.width = `${Math.min(100, data.confidence)}%`;
+
+        pushHistory(dataUrl, data.text, data.confidence);
+      } catch (err) {
+        resNumber.textContent = "?";
+        confText.textContent = "0%";
+        confBar.style.width = "0%";
+        fbStatus.textContent = err.message;
+      } finally {
+        predictBtn.disabled = false;
+      }
+    });
+
+    saveFbBtn.addEventListener("click", async () => {
+      if (!lastBlob && !hasInk) {
+        fbStatus.textContent = "Сначала нарисуйте и распознайте число.";
+        return;
+      }
+      const val = correctInput.value.trim();
+      if (!/^\d{1,12}$/.test(val)) {
+        fbStatus.textContent = "Введите от 1 до 12 цифр.";
+        return;
+      }
+
+      saveFbBtn.disabled = true;
+      try {
+        const blob = hasInk ? await new Promise((r) => canvas.toBlob(r, "image/png")) : lastBlob;
+        const form = new FormData();
+        form.append("image", blob, "drawing.png");
+        form.append("text", val);
+
+        const res = await fetch("/feedback", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Ошибка сохранения");
+
+        fbStatus.textContent = `✓ Пример «${data.text}» сохранён`;
+        checkStatus();
+      } catch (err) {
+        fbStatus.textContent = err.message;
+      } finally {
+        saveFbBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("clearHistBtn").addEventListener("click", () => {
+      historyEl.innerHTML = `<div class="history-empty">Пока нет рисунков. Нарисуйте число слева и нажмите «Распознать число».</div>`;
+    });
+
+    checkStatus();
+  </script>
+</body>
+</html>
